@@ -31,6 +31,10 @@ Never copy Cursor's files onto `main` directly. That erases the edits.
 
    A conflict means Cursor changed a line this mirror also changed. Keep Cursor's new meaning and reapply the harness-neutral wording.
 
+   Also keep the community fixes listed under "What this mirror changes" in `README.md`, unless Cursor has shipped the same fix. Then take Cursor's version and drop the fix from that list.
+
+   Carry only bug fixes. A PR that changes what a skill tells the agent, like a new style rule, belongs upstream at cursor/plugins. Decline it here.
+
 3. Refresh the bundled Comment Sicko prompt, then check that no new Cursor-only instructions arrived:
 
    ```bash
@@ -40,7 +44,15 @@ Never copy Cursor's files onto `main` directly. That erases the edits.
 
    Rewrite any new hits the same way as the existing edits. The Harness section in `skills/poteto-mode/SKILL.md` lists the mappings.
 
-4. Push both branches:
+   Then give Codex the explicit-only mark. Codex ignores `disable-model-invocation: true` and reads `agents/openai.yaml` instead, so this script writes that file for each marked skill and removes the ones it wrote for skills that lost the mark:
+
+   ```bash
+   python3 mirror-assets/codex-policy.py
+   ```
+
+4. Add a row to the top of `SYNC-LOG.md` with the date, the upstream version, and the result. Add one also when nothing changed upstream.
+
+5. Push both branches:
 
    ```bash
    git push origin main upstream
