@@ -1,0 +1,50 @@
+name: Sync with backnotprop/pstack
+
+# Opens a PR when backnotprop/pstack has new commits. Never merges on its own:
+# playbooks can change, so a person decides when the new version lands.
+on:
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge upstream onto a sync branch
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/backnotprop/pstack.git
+          git fetch upstream main
+          behind=$(git rev-list --count HEAD..upstream/main)
+          echo "behind=$behind" >> "$GITHUB_OUTPUT"
+          if [ "$behind" = "0" ]; then exit 0; fi
+          # Sync-log commits touch only SYNC-LOG.md; skip a PR when nothing else changed.
+          changed=$(git diff --name-only HEAD...upstream/main | grep -v '^SYNC-LOG.md$' | wc -l | tr -d ' ')
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [ "$changed" = "0" ]; then exit 0; fi
+          git checkout -B sync-upstream
+          git merge --no-ff --no-edit upstream/main
+          version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' plugin.json | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          sed -i "s/\"version\": *\"[^\"]*\"/\"version\": \"${version}-claude.1\"/" .claude-plugin/plugin.json .claude-plugin/marketplace.json
+          git commit -am "Bump Claude plugin version to ${version}-claude.1" || true
+          git push --force origin sync-upstream
+      - name: Open or update the PR
+        if: steps.merge.outputs.behind != '0' && steps.merge.outputs.changed != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr view sync-upstream --json state --jq .state 2>/dev/null | grep -q OPEN && exit 0
+          gh pr create --base main --head sync-upstream \
+            --title "Sync with backnotprop/pstack (upstream ${{ steps.merge.outputs.version }})" \
+            --body "Automated sync. Review playbook changes before merging, then update the plugin."
